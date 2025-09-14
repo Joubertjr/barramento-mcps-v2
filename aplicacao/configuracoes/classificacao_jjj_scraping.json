@@ -1,0 +1,15 @@
+{
+  "input_directory": "02_PROJETOS/jjj_scraping/sistema_rag/entrada_bruta",
+  "output_directory": "02_PROJETOS/jjj_scraping/sistema_rag/classificados",
+  "categories": {
+    "categoria1": {
+      "keywords": ["palavra1", "palavra2", "palavra3"],
+      "file_types": [".md", ".json", ".csv", ".txt"]
+    },
+    "categoria2": {
+      "keywords": ["palavra1", "palavra2", "palavra3"],
+      "file_types": [".md", ".json", ".csv", ".txt"]
+    }
+  },
+  "default_category": "outros"
+}

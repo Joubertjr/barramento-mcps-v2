@@ -1,0 +1,48 @@
+@startuml
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Container.puml
+
+LAYOUT_WITH_LEGEND()
+
+Person(user, "Usuário", "Analista, Desenvolvedor ou Admin")
+
+System_Boundary(mcp_bus, "Barramento de MCPs v2.0") {
+    Container(spa, "Interface Web", "React/Next.js", "Fornece a UI para todos os usuários.")
+    Container(api_gateway, "API Gateway", "Kong/Tyk", "Ponto de entrada único para todas as APIs.")
+
+    Container(workflow_service, "Serviço de Workflow v2.0", "Python/FastAPI", "Orquestra a execução com LangGraph e CrewAI.")
+    Container(catalog_service, "Serviço de Catálogo v2.0", "Python/FastAPI", "Gerencia recursos com versionamento Git.")
+    Container(governance_service, "Serviço de Governança v2.0", "Python/FastAPI", "Avalia políticas como código (GitOps).")
+    
+    Container(agentops_service, "Serviço de AgentOps", "Python/FastAPI", "Coleta e processa telemetria para observabilidade.")
+    Container(testing_service, "Serviço de Testes de Prompt", "Python/FastAPI", "Executa testes automatizados em MCPs.")
+    Container(deployment_service, "Serviço de Deployment", "Python/FastAPI", "Gerencia deployments Canary/Blue-Green.")
+    Container(routing_service, "Serviço de Roteamento Inteligente", "Python/FastAPI", "Seleciona ferramentas com base em semântica.")
+
+    ContainerDb(metadata_db, "Banco de Dados de Metadados", "PostgreSQL")
+    ContainerDb(telemetry_db, "Banco de Dados de Telemetria", "TimescaleDB/ClickHouse")
+
+    Container(message_broker, "Message Broker", "RabbitMQ/Kafka")
+}
+
+System_Ext(git_repo, "Repositório Git", "Armazena configs de MCPs e políticas")
+
+Rel(user, spa, "Usa", "HTTPS")
+Rel(spa, api_gateway, "Faz chamadas de API", "HTTPS/GraphQL")
+
+Rel(api_gateway, workflow_service, "Roteia para")
+Rel(api_gateway, catalog_service, "Roteia para")
+Rel(api_gateway, governance_service, "Roteia para")
+Rel(api_gateway, agentops_service, "Roteia para")
+Rel(api_gateway, deployment_service, "Roteia para")
+
+Rel(workflow_service, routing_service, "Consulta para selecionar ferramenta")
+Rel(workflow_service, agentops_service, "Envia traces e métricas")
+
+Rel(catalog_service, git_repo, "Sincroniza com")
+Rel(governance_service, git_repo, "Sincroniza com")
+
+Rel(deployment_service, git_repo, "Lê commits para deploy")
+Rel(deployment_service, testing_service, "Dispara testes pré-deploy")
+
+@enduml
+

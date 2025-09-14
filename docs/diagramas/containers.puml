@@ -1,0 +1,45 @@
+@startuml
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Container.puml
+
+LAYOUT_WITH_LEGEND()
+
+Person(user, "Usuário", "Analista, Desenvolvedor ou Admin")
+
+System_Boundary(mcp_bus, "Barramento de MCPs") {
+    Container(spa, "Interface Web", "React/Next.js", "Fornece a UI para todos os usuários.")
+    Container(api_gateway, "API Gateway", "Kong/Tyk", "Ponto de entrada único para todas as APIs.")
+
+    Container(workflow_service, "Serviço de Workflow", "Python/FastAPI", "Orquestra a execução de agentes e workflows.")
+    Container(catalog_service, "Serviço de Catálogo", "Python/FastAPI", "Gerencia o registro e descoberta de recursos.")
+    Container(governance_service, "Serviço de Governança", "Python/FastAPI", "Avalia as políticas de governança.")
+    Container(analytics_service, "Serviço de Analytics", "Python/FastAPI", "Coleta e processa telemetria para ROI.")
+
+    ContainerDb(metadata_db, "Banco de Dados de Metadados", "PostgreSQL", "Armazena informações sobre workflows, catálogo e políticas.")
+    ContainerDb(telemetry_db, "Banco de Dados de Telemetria", "TimescaleDB/ClickHouse", "Armazena logs, traces e métricas.")
+
+    Container(mcp_executor, "Executor de MCP", "Docker", "Ambiente isolado para execução de MCP Servers.")
+
+    Container(message_broker, "Message Broker", "RabbitMQ/Kafka", "Facilita a comunicação assíncrona entre serviços.")
+}
+
+Rel(user, spa, "Usa", "HTTPS")
+Rel(spa, api_gateway, "Faz chamadas de API", "HTTPS/GraphQL")
+
+Rel(api_gateway, workflow_service, "Roteia para", "HTTPS")
+Rel(api_gateway, catalog_service, "Roteia para", "HTTPS")
+Rel(api_gateway, governance_service, "Roteia para", "HTTPS")
+Rel(api_gateway, analytics_service, "Roteia para", "HTTPS")
+
+Rel(workflow_service, catalog_service, "Consulta recursos", "HTTPS")
+Rel(workflow_service, governance_service, "Verifica políticas", "HTTPS")
+Rel(workflow_service, mcp_executor, "Provisiona e gerencia")
+Rel(workflow_service, message_broker, "Publica eventos de workflow")
+
+Rel(catalog_service, metadata_db, "Lê/Escreve em")
+Rel(governance_service, metadata_db, "Lê/Escreve em")
+
+Rel(analytics_service, message_broker, "Consome eventos")
+Rel(analytics_service, telemetry_db, "Lê/Escreve em")
+
+@enduml
+

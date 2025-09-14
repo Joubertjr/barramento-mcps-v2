@@ -1,0 +1,115 @@
+workflow_name: ocean_pdf_extraction_v2
+description: "Extrai dados de um PDF de licença ambiental usando um grafo de execução com validação e retentativas."
+version: "2.0"
+
+# Definição do Grafo de Execução (LangGraph)
+graph:
+  nodes:
+    - name: analyze_pdf
+      agent: research_analyst
+      action: "Analisar a estrutura do PDF em {pdf_url} para determinar a melhor estratégia de extração."
+      expected_output: "Um JSON com a recomendação da ferramenta e seletores."
+      tools: [form_recognizer]
+
+    - name: execute_extraction
+      agent: scraping_expert
+      action: "Executar a extração de dados usando a ferramenta recomendada."
+      expected_output: "Um JSON com os dados brutos extraídos."
+      tools: [python_scraper, selenium_scraper]
+
+    - name: validate_data
+      agent: research_analyst
+      action: "Validar os dados brutos, verificando a presença e o formato dos campos essenciais."
+      expected_output: "Um JSON com o status da validação ('success' ou 'failure') e os erros encontrados."
+      validation_rules:
+        - "extracted_data.empresa != null"
+        - "extracted_data.licenca != null"
+        - "extracted_data.validade != null"
+
+    - name: finalize_and_calculate_roi
+      agent: research_analyst
+      action: "Estruturar os dados validados no formato final e calcular o ROI da operação."
+      expected_output: "Um JSON final com os dados estruturados e metadados de ROI."
+
+  edges:
+    - from: __start__
+      to: analyze_pdf
+    - from: analyze_pdf
+      to: execute_extraction
+    - from: execute_extraction
+      to: validate_data
+
+  conditional_edges:
+    - from: validate_data
+      condition: "output.status == 'success'"
+      to: finalize_and_calculate_roi
+    - from: validate_data
+      condition: "output.status == 'failure' and retry_count < 3"
+      to: execute_extraction # Retentativa em caso de falha na validação
+    - from: validate_data
+      condition: "output.status == 'failure' and retry_count >= 3"
+      to: __end__ # Termina com falha após 3 tentativas
+
+# Definição dos Agentes
+agents:
+  research_analyst:
+    role: "Analista Chefe"
+    goal: "Analisar documentos e validar dados extraídos com precisão."
+    backstory: "Um analista experiente em documentos regulatórios, focado em precisão e qualidade."
+    
+  scraping_expert:
+    role: "Especialista em Extração"
+    goal: "Executar a extração de dados usando a ferramenta mais apropriada."
+    backstory: "Um especialista em web scraping e automação, capaz de lidar com diferentes formatos de dados."
+
+# Definição das Ferramentas (MCPs)
+tools:
+  python_scraper:
+    description: "MCP Server que executa um script Python com BeautifulSoup"
+    endpoint: "http://mcp-executor:8000/python_scraper"
+    
+  selenium_scraper:
+    description: "MCP Server que usa Selenium para sites dinâmicos"
+    endpoint: "http://mcp-executor:8000/selenium_scraper"
+    
+  form_recognizer:
+    description: "MCP Server que usa Azure Form Recognizer para OCR"
+    endpoint: "http://mcp-executor:8000/form_recognizer"
+
+# Configurações de Observabilidade
+observability:
+  tracing: true
+  cost_tracking: true
+  performance_metrics: true
+  custom_metrics:
+    - "documents_processed_per_hour"
+    - "average_accuracy_score"
+    - "cost_per_document"
+
+# Configurações de Teste
+testing:
+  automated_tests: true
+  regression_tests: true
+  performance_benchmarks:
+    - "processing_time < 30s"
+    - "accuracy > 95%"
+    - "cost < $0.10 per document"
+
+# Configurações de Execução
+execution:
+  timeout: 300  # 5 minutos
+  max_retries: 3
+  retry_backoff: "exponential"
+  
+# Parâmetros de entrada esperados
+input_parameters:
+  - name: pdf_url
+    type: string
+    required: true
+    description: "URL do PDF a ser processado"
+  - name: extraction_fields
+    type: array
+    required: false
+    description: "Lista de campos específicos a serem extraídos"
+    default: ["empresa", "licenca", "validade", "atividade"]
+

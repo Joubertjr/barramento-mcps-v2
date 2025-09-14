@@ -1,0 +1,27 @@
+@startuml
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Context.puml
+
+LAYOUT_WITH_LEGEND()
+
+Person(analyst, "Analista de Negócios", "Projeta e monitora workflows de automação.")
+Person(developer, "Desenvolvedor", "Cria e publica novos MCP Servers e Agentes.")
+Person(admin, "Administrador", "Gerencia usuários, políticas e configurações.")
+
+System_Ext(llm_provider, "Provedores de LLM", "OpenAI, Anthropic, Google, etc.")
+System_Ext(corp_systems, "Sistemas Corporativos", "CRMs, ERPs, Bancos de Dados.")
+System_Ext(automation_tools, "Ferramentas de Automação", "UiPath, Selenium, Playwright.")
+System_Ext(identity_provider, "Sistema de Identidade", "OAuth/LDAP.")
+
+System(mcp_bus, "Barramento de MCPs", "Orquestra agentes, ferramentas e processos de forma governada.")
+
+Rel(analyst, mcp_bus, "Usa a Interface Web para projetar workflows via DSL")
+Rel(developer, mcp_bus, "Usa a Interface Web para publicar recursos no Catálogo")
+Rel(admin, mcp_bus, "Usa a Interface Web para administrar a plataforma")
+
+Rel(mcp_bus, llm_provider, "Usa para potencializar os agentes de IA")
+Rel(mcp_bus, corp_systems, "Acessa via MCP Servers")
+Rel(mcp_bus, automation_tools, "Encapsula como MCP Servers")
+Rel(mcp_bus, identity_provider, "Usa para autenticar e autorizar usuários")
+
+@enduml
+

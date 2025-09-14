@@ -1,0 +1,41 @@
+@startuml
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Component.puml
+
+LAYOUT_WITH_LEGEND()
+
+Container(workflow_service, "Serviço de Workflow", "Python/FastAPI", "Orquestra a execução de agentes e workflows.")
+
+System_Ext(api_gateway, "API Gateway")
+System_Ext(catalog_service, "Serviço de Catálogo")
+System_Ext(governance_service, "Serviço de Governança")
+System_Ext(message_broker, "Message Broker")
+System_Ext(k8s, "Orquestrador de Contêineres", "Kubernetes")
+
+Boundary(c1, "Serviço de Workflow") {
+    Component(api_controller, "Controlador de API", "FastAPI Router", "Expõe os endpoints para gerenciar e executar workflows.")
+    Component(dsl_parser, "Parser da DSL", "Python", "Traduz a DSL (YAML) para um grafo de execução.")
+    Component(agent_orchestrator, "Orquestrador de Agentes", "CrewAI/LangGraph", "Motor de execução que gerencia agentes e tarefas.")
+    Component(catalog_client, "Cliente do Catálogo", "Python", "Consulta o Serviço de Catálogo para resolver recursos.")
+    Component(governance_client, "Cliente de Governança", "Python", "Consulta o Serviço de Governança para validar políticas.")
+    Component(state_manager, "Gerenciador de Estado", "Python/Redis", "Mantém o estado da execução de cada workflow.")
+    Component(event_publisher, "Publicador de Eventos", "Python", "Publica eventos de progresso no Message Broker.")
+    Component(executor_manager, "Gerenciador de Executores", "Python", "Provisiona e gerencia os contêineres dos MCP Servers.")
+}
+
+Rel(api_gateway, api_controller, "Encaminha requisições")
+Rel(api_controller, dsl_parser, "Usa para interpretar a DSL")
+Rel(api_controller, agent_orchestrator, "Usa para iniciar a execução")
+
+Rel(agent_orchestrator, catalog_client, "Usa para obter metadados de ferramentas")
+Rel(agent_orchestrator, governance_client, "Usa para checar permissões")
+Rel(agent_orchestrator, state_manager, "Usa para ler/escrever o estado do workflow")
+Rel(agent_orchestrator, executor_manager, "Usa para executar ferramentas (MCPs)")
+Rel(agent_orchestrator, event_publisher, "Usa para notificar o progresso")
+
+Rel(catalog_client, catalog_service, "Chama API")
+Rel(governance_client, governance_service, "Chama API")
+Rel(event_publisher, message_broker, "Envia eventos")
+Rel(executor_manager, k8s, "Chama API do Kubernetes")
+
+@enduml
+

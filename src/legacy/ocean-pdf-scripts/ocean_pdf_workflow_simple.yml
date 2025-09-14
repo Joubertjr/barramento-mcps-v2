@@ -1,0 +1,74 @@
+workflow_name: ocean_pdf_extraction_simple
+description: "Fluxo simplificado para extrair PDFs do Ocean of PDF com métricas de ROI"
+version: "1.0"
+
+# Configuração básica do workflow
+execution:
+  timeout: 600  # 10 minutos
+  max_retries: 3
+  retry_backoff: "exponential"
+
+# Parâmetros de entrada
+input_parameters:
+  - name: keyword
+    type: string
+    required: true
+    description: "Palavra-chave para busca de livros"
+    example: "machine learning"
+  
+  - name: max_results
+    type: integer
+    required: false
+    description: "Número máximo de resultados"
+    default: 5
+
+# Passos do workflow (sequencial simples)
+steps:
+  - step: "search_books"
+    action: "Buscar livros no Ocean of PDF usando palavra-chave"
+    tool: "ocean_pdf_scraper"
+    endpoint: "http://ocean-pdf-scraper-mcp:8000/search"
+    input_mapping:
+      keyword: "{keyword}"
+      max_results: "{max_results}"
+    expected_output: "Lista de livros encontrados"
+    
+  - step: "download_pdfs"
+    action: "Baixar PDFs dos livros encontrados"
+    tool: "ocean-pdf-scraper"
+    endpoint: "http://ocean-pdf-scraper-mcp:8000/download"
+    depends_on: ["search_books"]
+    input_mapping:
+      urls: "{search_books.results}"
+    expected_output: "PDFs baixados com sucesso"
+    
+  - step: "calculate_roi"
+    action: "Calcular métricas de ROI e performance"
+    tool: "ocean-pdf-scraper"
+    endpoint: "http://ocean-pdf-scraper-mcp:8000/metrics"
+    depends_on: ["download_pdfs"]
+    expected_output: "Métricas de ROI e tempo economizado"
+
+# Configurações de observabilidade
+observability:
+  tracing: true
+  cost_tracking: true
+  performance_metrics: true
+
+# Métricas de sucesso esperadas
+success_criteria:
+  - "downloads_success_rate >= 95%"
+  - "avg_download_time <= 180 seconds"  # 3 minutos
+  - "roi_percentage >= 300%"
+  - "productivity_increase >= 5x"
+
+# Configurações de teste
+testing:
+  automated_tests: true
+  test_cases:
+    - keyword: "python programming"
+      expected_results: 3
+      max_download_time: 300
+    - keyword: "machine learning"
+      expected_results: 5
+      max_download_time: 300

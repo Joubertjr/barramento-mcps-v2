@@ -1,0 +1,32 @@
+{
+  "input_directory": "02_PROJETOS/jjj_scraping/sistema_melhorias/sugestoes",
+  "output_directory": "02_PROJETOS/jjj_scraping/sistema_melhorias/analise",
+  "criteria": {
+    "impacto": {
+      "alto": ["significativa", "crítica", "essencial", "fundamental"],
+      "medio": ["incremental", "melhoria", "otimização", "refinamento"],
+      "baixo": ["pequena", "menor", "sutil", "incremental"]
+    },
+    "esforco": {
+      "alto": ["complexo", "demorado", "recursos", "dificil"],
+      "medio": ["moderado", "razoavel", "padrao", "medio"],
+      "baixo": ["simples", "rapido", "facil", "minimo"]
+    },
+    "alinhamento": {
+      "alto": ["dna", "valores", "estrategico", "core"],
+      "medio": ["tatico", "operacional", "suporte", "complementar"],
+      "baixo": ["desalinhado", "irrelevante", "contrario", "nao-essencial"]
+    }
+  },
+  "scores": {
+    "impacto": { "alto": 3, "medio": 2, "baixo": 1 },
+    "esforco": { "alto": -1, "medio": -2, "baixo": -3 },
+    "alinhamento": { "alto": 3, "medio": 2, "baixo": 1 }
+  },
+  "thresholds": {
+    "aprovar": 5,
+    "avaliar": 2,
+    "rejeitar": -100
+  },
+  "default_recommendation": "avaliar"
+}

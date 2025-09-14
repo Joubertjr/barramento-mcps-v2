@@ -1,0 +1,242 @@
+version: '3.8'
+
+services:
+  # Banco de Dados de Metadados
+  postgres:
+    image: postgres:15
+    environment:
+      POSTGRES_DB: mcp_barramento_v2
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  # Banco de Dados de Telemetria (TimescaleDB)
+  timescaledb:
+    image: timescale/timescaledb:latest-pg15
+    environment:
+      POSTGRES_DB: telemetry
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5433:5432"
+    volumes:
+      - timescale_data:/var/lib/postgresql/data
+
+  # Message Broker
+  rabbitmq:
+    image: rabbitmq:3-management
+    environment:
+      RABBITMQ_DEFAULT_USER: admin
+      RABBITMQ_DEFAULT_PASS: admin
+    ports:
+      - "5672:5672"
+      - "15672:15672"  # Management UI
+
+  # Observabilidade - Prometheus
+  prometheus:
+    image: prom/prometheus:latest
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./config/prometheus.yml:/etc/prometheus/prometheus.yml
+
+  # Observabilidade - Grafana
+  grafana:
+    image: grafana/grafana:latest
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: admin
+    volumes:
+      - grafana_data:/var/lib/grafana
+
+  # API Gateway (Kong)
+  kong:
+    image: kong:latest
+    environment:
+      KONG_DATABASE: "off"
+      KONG_DECLARATIVE_CONFIG: /kong/declarative/kong.yml
+      KONG_PROXY_ACCESS_LOG: /dev/stdout
+      KONG_ADMIN_ACCESS_LOG: /dev/stdout
+      KONG_PROXY_ERROR_LOG: /dev/stderr
+      KONG_ADMIN_ERROR_LOG: /dev/stderr
+      KONG_ADMIN_LISTEN: "0.0.0.0:8001"
+    ports:
+      - "8000:8000"  # Proxy
+      - "8001:8001"  # Admin API
+    volumes:
+      - ./config/kong.yml:/kong/declarative/kong.yml
+
+  # Serviço de Workflow v2.0
+  workflow-service:
+    build:
+      context: ./src/workflow-service
+      dockerfile: Dockerfile
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/mcp_barramento_v2
+      RABBITMQ_URL: amqp://admin:admin@rabbitmq:5672/
+      CATALOG_SERVICE_URL: http://catalog-service:8000
+      GOVERNANCE_SERVICE_URL: http://governance-service:8000
+      AGENTOPS_SERVICE_URL: http://agentops-service:8000
+      ROUTING_SERVICE_URL: http://routing-service:8000
+    ports:
+      - "8080:8000"
+    depends_on:
+      - postgres
+      - rabbitmq
+      - timescaledb
+    volumes:
+      - ./src/workflow-service:/app
+      - /var/run/docker.sock:/var/run/docker.sock
+
+  # Serviço de Catálogo v2.0
+  catalog-service:
+    build:
+      context: ./src/catalog-service
+      dockerfile: Dockerfile
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/mcp_barramento_v2
+      GIT_REPO_URL: ${GIT_REPO_URL:-git@github.com/company/mcp-configs.git}
+    ports:
+      - "8081:8000"
+    depends_on:
+      - postgres
+    volumes:
+      - ./src/catalog-service:/app
+      - git_repos:/app/git_repos
+
+  # Serviço de Governança v2.0
+  governance-service:
+    build:
+      context: ./src/governance-service
+      dockerfile: Dockerfile
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/mcp_barramento_v2
+      GIT_REPO_URL: ${GIT_REPO_URL:-git@github.com/company/mcp-configs.git}
+    ports:
+      - "8082:8000"
+    depends_on:
+      - postgres
+    volumes:
+      - ./src/governance-service:/app
+      - git_repos:/app/git_repos
+
+  # Serviço de AgentOps (Novo)
+  agentops-service:
+    build:
+      context: ./src/agentops-service
+      dockerfile: Dockerfile
+    environment:
+      TELEMETRY_DB_URL: postgresql://postgres:postgres@timescaledb:5432/telemetry
+      PROMETHEUS_URL: http://prometheus:9090
+    ports:
+      - "8083:8000"
+    depends_on:
+      - timescaledb
+      - prometheus
+    volumes:
+      - ./src/agentops-service:/app
+
+  # Serviço de Testes de Prompt (Novo)
+  testing-service:
+    build:
+      context: ./src/testing-service
+      dockerfile: Dockerfile
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/mcp_barramento_v2
+    ports:
+      - "8084:8000"
+    depends_on:
+      - postgres
+    volumes:
+      - ./src/testing-service:/app
+
+  # Serviço de Deployment (Novo)
+  deployment-service:
+    build:
+      context: ./src/deployment-service
+      dockerfile: Dockerfile
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/mcp_barramento_v2
+      GIT_REPO_URL: ${GIT_REPO_URL:-git@github.com/company/mcp-configs.git}
+      TESTING_SERVICE_URL: http://testing-service:8000
+    ports:
+      - "8085:8000"
+    depends_on:
+      - postgres
+      - testing-service
+    volumes:
+      - ./src/deployment-service:/app
+      - git_repos:/app/git_repos
+
+  # Serviço de Roteamento Inteligente (Novo)
+  routing-service:
+    build:
+      context: ./src/routing-service
+      dockerfile: Dockerfile
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/mcp_barramento_v2
+    ports:
+      - "8086:8000"
+    depends_on:
+      - postgres
+    volumes:
+      - ./src/routing-service:/app
+
+  # MCP Servers
+  pdf-processor-mcp:
+    build:
+      context: ./src/mcp-servers/pdf-processor
+      dockerfile: Dockerfile
+    ports:
+      - "8090:8000"
+    volumes:
+      - ./src/mcp-servers/pdf-processor:/app
+
+  web-scraper-mcp:
+    build:
+      context: ./src/mcp-servers/web-scraper
+      dockerfile: Dockerfile
+    ports:
+      - "8091:8000"
+    volumes:
+      - ./src/mcp-servers/web-scraper:/app
+
+  data-validator-mcp:
+    build:
+      context: ./src/mcp-servers/data-validator
+      dockerfile: Dockerfile
+    ports:
+      - "8092:8000"
+    volumes:
+      - ./src/mcp-servers/data-validator:/app
+
+  markdown-processor-mcp:
+    build:
+      context: ./src/mcp-servers/markdown-processor
+      dockerfile: Dockerfile
+    ports:
+      - "8093:8000"
+    volumes:
+      - ./src/mcp-servers/markdown-processor:/app
+
+  ocean-pdf-scraper-mcp:
+    build:
+      context: ./src/mcp-servers/ocean-pdf-scraper
+      dockerfile: Dockerfile
+    ports:
+      - "8094:8000"
+    volumes:
+      - ./src/mcp-servers/ocean-pdf-scraper:/app
+      - ./_download:/app/_download  # Para salvar PDFs baixados
+      - ./verificados:/app/verificados  # Para mover PDFs verificados
+
+volumes:
+  postgres_data:
+  timescale_data:
+  grafana_data:
+  git_repos:
+

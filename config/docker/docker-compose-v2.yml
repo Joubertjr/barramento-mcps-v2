@@ -1,0 +1,327 @@
+version: '3.8'
+
+services:
+  # Gateway Kong
+  kong:
+    image: kong:latest
+    container_name: mcp-kong-gateway
+    environment:
+      KONG_DATABASE: "off"
+      KONG_DECLARATIVE_CONFIG: /kong/declarative/kong.yml
+      KONG_PROXY_ACCESS_LOG: /dev/stdout
+      KONG_ADMIN_ACCESS_LOG: /dev/stdout
+      KONG_PROXY_ERROR_LOG: /dev/stderr
+      KONG_ADMIN_ERROR_LOG: /dev/stderr
+      KONG_ADMIN_LISTEN: 0.0.0.0:8001
+    ports:
+      - "8000:8000"  # Proxy
+      - "8001:8001"  # Admin API
+    volumes:
+      - ./config/kong.yml:/kong/declarative/kong.yml:ro
+    networks:
+      - mcp-network
+    restart: unless-stopped
+
+  # Prometheus para métricas
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: mcp-prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./config/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/etc/prometheus/console_libraries'
+      - '--web.console.templates=/etc/prometheus/consoles'
+      - '--web.enable-lifecycle'
+    networks:
+      - mcp-network
+    restart: unless-stopped
+
+  # Grafana para dashboards
+  grafana:
+    image: grafana/grafana:latest
+    container_name: mcp-grafana
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+    volumes:
+      - grafana_data:/var/lib/grafana
+    networks:
+      - mcp-network
+    restart: unless-stopped
+
+  # Ocean PDF Scraper MCP v2.0
+  ocean-pdf-scraper-mcp-v2:
+    build:
+      context: ./src/mcp-servers/ocean-pdf-scraper
+      dockerfile: Dockerfile
+    container_name: ocean-pdf-scraper-mcp-v2
+    ports:
+      - "8094:8094"  # API
+      - "8095:8095"  # Metrics
+    environment:
+      - SERVICE_PORT=8094
+      - METRICS_PORT=8095
+      - LOG_LEVEL=INFO
+      - ENABLE_TRACING=true
+      - ENABLE_GOVERNANCE=true
+      - AUTO_SNAPSHOT=true
+      - DOWNLOAD_DIR=/app/_download
+      - VERIFIED_DIR=/app/_download/verificados
+      - MAX_CONCURRENT_DOWNLOADS=5
+      - REQUEST_TIMEOUT=30
+      - DOWNLOAD_TIMEOUT=120
+    volumes:
+      - ./_download:/app/_download
+      - ./src/mcp-servers/ocean-pdf-scraper/logs:/app/logs
+    networks:
+      - mcp-network
+    restart: unless-stopped
+    depends_on:
+      - prometheus
+
+  # PDF Processor MCP
+  pdf-processor-mcp:
+    build:
+      context: ./src/mcp-servers/pdf-processor
+      dockerfile: Dockerfile
+    container_name: pdf-processor-mcp
+    ports:
+      - "8000:8000"
+      - "8096:8096"  # Metrics
+    environment:
+      - SERVICE_PORT=8000
+      - METRICS_PORT=8096
+      - LOG_LEVEL=INFO
+      - ENABLE_TRACING=true
+      - ENABLE_GOVERNANCE=true
+    volumes:
+      - ./src/mcp-servers/pdf-processor/logs:/app/logs
+    networks:
+      - mcp-network
+    restart: unless-stopped
+
+  # Web Scraper MCP
+  web-scraper-mcp:
+    build:
+      context: ./src/mcp-servers/web-scraper
+      dockerfile: Dockerfile
+    container_name: web-scraper-mcp
+    ports:
+      - "8001:8001"
+      - "8097:8097"  # Metrics
+    environment:
+      - SERVICE_PORT=8001
+      - METRICS_PORT=8097
+      - LOG_LEVEL=INFO
+      - ENABLE_TRACING=true
+      - ENABLE_GOVERNANCE=true
+    volumes:
+      - ./src/mcp-servers/web-scraper/logs:/app/logs
+    networks:
+      - mcp-network
+    restart: unless-stopped
+
+  # Markdown Processor MCP
+  markdown-processor-mcp:
+    build:
+      context: ./src/mcp-servers/markdown-processor
+      dockerfile: Dockerfile
+    container_name: markdown-processor-mcp
+    ports:
+      - "8002:8002"
+      - "8098:8098"  # Metrics
+    environment:
+      - SERVICE_PORT=8002
+      - METRICS_PORT=8098
+      - LOG_LEVEL=INFO
+      - ENABLE_TRACING=true
+      - ENABLE_GOVERNANCE=true
+    volumes:
+      - ./src/mcp-servers/markdown-processor/logs:/app/logs
+    networks:
+      - mcp-network
+    restart: unless-stopped
+
+  # Data Validator MCP
+  data-validator-mcp:
+    build:
+      context: ./src/mcp-servers/data-validator
+      dockerfile: Dockerfile
+    container_name: data-validator-mcp
+    ports:
+      - "8003:8003"
+      - "8099:8099"  # Metrics
+    environment:
+      - SERVICE_PORT=8003
+      - METRICS_PORT=8099
+      - LOG_LEVEL=INFO
+      - ENABLE_TRACING=true
+      - ENABLE_GOVERNANCE=true
+    volumes:
+      - ./src/mcp-servers/data-validator/logs:/app/logs
+    networks:
+      - mcp-network
+    restart: unless-stopped
+
+  # GitHub Integration MCP v2.0
+  github-integration-mcp-v2:
+    build:
+      context: ./src/mcp-servers/github-integration
+      dockerfile: Dockerfile
+    container_name: github-integration-mcp-v2
+    ports:
+      - "8009:8009"  # API
+      - "8110:8110"  # Metrics
+    environment:
+      - SERVICE_PORT=8009
+      - METRICS_PORT=8110
+      - LOG_LEVEL=INFO
+      - ENABLE_TRACING=true
+      - ENABLE_GOVERNANCE=true
+      - GITHUB_TOKEN=${GITHUB_TOKEN}
+      - GITHUB_USERNAME=${GITHUB_USERNAME}
+      - MAX_UPLOAD_SIZE_MB=100
+      - UPLOAD_TIMEOUT_SECONDS=300
+      - MAX_CONCURRENT_UPLOADS=3
+    volumes:
+      - ./src/mcp-servers/github-integration/logs:/app/logs
+      - ./src/mcp-servers/github-integration/data:/app/data
+    networks:
+      - mcp-network
+    restart: unless-stopped
+    depends_on:
+      - prometheus
+
+  # Routing Service
+  routing-service:
+    build:
+      context: ./src/routing-service
+      dockerfile: Dockerfile
+    container_name: routing-service
+    ports:
+      - "8080:8080"
+      - "8100:8100"  # Metrics
+    environment:
+      - SERVICE_PORT=8080
+      - METRICS_PORT=8100
+      - LOG_LEVEL=INFO
+      - ENABLE_TRACING=true
+    volumes:
+      - ./src/routing-service/logs:/app/logs
+    networks:
+      - mcp-network
+    restart: unless-stopped
+
+  # Catalog Service
+  catalog-service:
+    build:
+      context: ./src/catalog-service
+      dockerfile: Dockerfile
+    container_name: catalog-service
+    ports:
+      - "8081:8081"
+      - "8101:8101"  # Metrics
+    environment:
+      - SERVICE_PORT=8081
+      - METRICS_PORT=8101
+      - LOG_LEVEL=INFO
+      - ENABLE_TRACING=true
+    volumes:
+      - ./src/catalog-service/logs:/app/logs
+    networks:
+      - mcp-network
+    restart: unless-stopped
+
+  # Governance Service
+  governance-service:
+    build:
+      context: ./src/governance-service
+      dockerfile: Dockerfile
+    container_name: governance-service
+    ports:
+      - "8082:8082"
+      - "8102:8102"  # Metrics
+    environment:
+      - SERVICE_PORT=8082
+      - METRICS_PORT=8102
+      - LOG_LEVEL=INFO
+      - ENABLE_TRACING=true
+    volumes:
+      - ./src/governance-service/logs:/app/logs
+    networks:
+      - mcp-network
+    restart: unless-stopped
+
+  # Analytics Service
+  analytics-service:
+    build:
+      context: ./src/analytics-service
+      dockerfile: Dockerfile
+    container_name: analytics-service
+    ports:
+      - "8083:8083"
+      - "8103:8103"  # Metrics
+    environment:
+      - SERVICE_PORT=8083
+      - METRICS_PORT=8103
+      - LOG_LEVEL=INFO
+      - ENABLE_TRACING=true
+    volumes:
+      - ./src/analytics-service/logs:/app/logs
+    networks:
+      - mcp-network
+    restart: unless-stopped
+
+  # Testing Service
+  testing-service:
+    build:
+      context: ./src/testing-service
+      dockerfile: Dockerfile
+    container_name: testing-service
+    ports:
+      - "8084:8084"
+      - "8104:8104"  # Metrics
+    environment:
+      - SERVICE_PORT=8084
+      - METRICS_PORT=8104
+      - LOG_LEVEL=INFO
+      - ENABLE_TRACING=true
+    volumes:
+      - ./src/testing-service/logs:/app/logs
+    networks:
+      - mcp-network
+    restart: unless-stopped
+
+  # Deployment Service
+  deployment-service:
+    build:
+      context: ./src/deployment-service
+      dockerfile: Dockerfile
+    container_name: deployment-service
+    ports:
+      - "8085:8085"
+      - "8105:8105"  # Metrics
+    environment:
+      - SERVICE_PORT=8085
+      - METRICS_PORT=8105
+      - LOG_LEVEL=INFO
+      - ENABLE_TRACING=true
+    volumes:
+      - ./src/deployment-service/logs:/app/logs
+    networks:
+      - mcp-network
+    restart: unless-stopped
+
+volumes:
+  prometheus_data:
+  grafana_data:
+
+networks:
+  mcp-network:
+    driver: bridge
